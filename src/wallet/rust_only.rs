@@ -604,6 +604,28 @@ impl Wallet {
         self.send_consignment_path(asset_id, transfer_id)
     }
 
+    /// Return the hex of the signed TX released to the recipient with the given ID, if saved.
+    ///
+    /// If the recipient ID has more than one incoming transfer with a saved signed TX (reused
+    /// invoice), the one of the latest transfer is returned.
+    ///
+    /// <div class="warning">This method is meant for special usage and is normally not needed, use
+    /// it only if you know what you're doing</div>
+    #[cfg(feature = "_online")]
+    pub fn get_received_signed_tx(&self, recipient_id: String) -> Result<Option<String>, Error> {
+        let txn = self.database().begin_transaction()?;
+        let mut transfers = txn.get_incoming_transfers_by_recipient_id(&recipient_id)?;
+        txn.commit()?;
+        transfers.sort_by_key(|(t, _)| std::cmp::Reverse(t.idx));
+        for (transfer, _) in transfers {
+            let path = self.get_received_signed_tx_path(&transfer);
+            if path.exists() {
+                return Ok(Some(hex::encode(fs::read(path)?)));
+            }
+        }
+        Ok(None)
+    }
+
     /// Complete the donation send operation by updating the DB only. This will also broadcast the
     /// transaction to update the DB with the new UTXOs and BDK.
     ///
