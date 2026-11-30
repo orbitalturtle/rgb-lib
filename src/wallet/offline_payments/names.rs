@@ -21,7 +21,8 @@ const TXT_CHUNK: usize = 255;
 const DNS_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// An offline payment profile resolved from a BIP353 name.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "camel_case", serde(rename_all = "camelCase"))]
 pub struct OfflineProfileResolution {
     /// The resolved profile
     pub profile: OfflineProfile,

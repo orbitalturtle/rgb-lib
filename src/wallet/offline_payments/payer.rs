@@ -13,7 +13,8 @@ const SEND_EXPIRATION_SECS: u64 = 3600;
 const SENT_DIR: &str = "offline_payments_sent";
 
 /// An offline payment that has been sent.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "camel_case", serde(rename_all = "camelCase"))]
 pub struct OfflinePaymentSent {
     /// ID of the payment transaction
     pub txid: String,

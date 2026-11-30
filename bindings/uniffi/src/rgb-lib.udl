@@ -12,6 +12,18 @@ namespace rgb_lib {
   void restore_backup(string backup_path, string password, string data_dir);
 
   [Throws=RgbLibError]
+  string offline_profile_to_uri(OfflineProfile profile);
+
+  [Throws=RgbLibError]
+  OfflineProfile offline_profile_from_uri(string uri);
+
+  [Throws=RgbLibError]
+  string offline_profile_txt_record(OfflineProfile profile, string name, u32 ttl);
+
+  [Throws=RgbLibError]
+  OfflineProfileResolution resolve_offline_name(string name, string dns_resolver);
+
+  [Throws=RgbLibError]
   ConsignmentInspection inspect_consignment(string consignment_path, BundleFilter bundle_filter);
 
   [Throws=RgbLibError]
@@ -568,6 +580,48 @@ dictionary MultisigOnlineOptions {
 dictionary Outpoint {
   string txid;
   u32 vout;
+};
+
+[Remote]
+dictionary OfflineProfile {
+  string protocol;
+  string genesis;
+  string address;
+  string scan;
+  string spend;
+  sequence<string> proxies;
+  u64 recipient_sats;
+};
+
+[Remote]
+dictionary OfflineProfileResolution {
+  OfflineProfile profile;
+  string uri;
+  bytes dnssec_proof;
+};
+
+[Remote]
+dictionary OfflinePaymentSent {
+  string txid;
+  u32 vout;
+};
+
+[Remote]
+enum OfflinePaymentStatus {
+  "ProofPending",
+  "Received",
+  "Invalid",
+};
+
+[Remote]
+dictionary OfflinePayment {
+  Outpoint outpoint;
+  u64 height;
+  u64 amount_sat;
+  OfflinePaymentStatus status;
+  string? details;
+  string? asset_id;
+  u64? amount;
 };
 
 [Remote]
@@ -1200,6 +1254,20 @@ interface Wallet {
 
   [Throws=RgbLibError]
   string finalize_psbt(string signed_psbt);
+
+  [Throws=RgbLibError]
+  OfflineProfile create_offline_profile(Online online, sequence<string> proxies,
+    u64 recipient_sats);
+
+  [Throws=RgbLibError]
+  OfflinePaymentSent pay_offline_profile(Online online, OfflineProfile profile, string asset_id,
+    u64 amount, u64 fee_rate, u8 min_confirmations);
+
+  [Throws=RgbLibError]
+  sequence<OfflinePayment> sync_offline_payments(Online online);
+
+  [Throws=RgbLibError]
+  sequence<OfflinePayment> list_offline_payments();
 
   [Throws=RgbLibError]
   string sign_psbt(string unsigned_psbt);

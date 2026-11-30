@@ -14,7 +14,8 @@ use crate::database::entities::offline_payment;
 const RECEIVED_DIR: &str = "offline_payments_received";
 
 /// An offline payment found on chain.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "camel_case", serde(rename_all = "camelCase"))]
 pub struct OfflinePayment {
     /// Outpoint of the output paying this wallet
     pub outpoint: Outpoint,
