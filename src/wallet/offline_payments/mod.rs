@@ -10,8 +10,12 @@
 
 use super::*;
 
+pub(crate) mod envelope;
+pub(crate) mod package;
+pub mod payer;
 pub mod profile;
 
+pub use payer::OfflinePaymentSent;
 pub use profile::OfflineProfile;
 
 /// Application protocol identifier. The specification's `rgb-offline-proxy/0` is bumped because
@@ -20,6 +24,15 @@ pub(crate) const OFFLINE_PROTOCOL: &str = "rgb-offline-proxy/1";
 
 /// Minimum `recipient_sats` (§4.2).
 pub const MIN_RECIPIENT_SATS: u64 = 10_000;
+
+/// Maximum plaintext package size (§7).
+const MAX_PACKAGE_SIZE: usize = 2_097_152;
+
+fn invalid_proof(details: impl ToString) -> Error {
+    Error::InvalidOfflineProof {
+        details: details.to_string(),
+    }
+}
 
 /// Whether every char is printable ASCII (0x20..=0x7e).
 fn is_printable_ascii(s: &str) -> bool {

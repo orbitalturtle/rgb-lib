@@ -486,6 +486,13 @@ pub enum Error {
         details: String,
     },
 
+    /// The proof of an offline payment is invalid
+    #[error("Invalid offline payment proof: {details}")]
+    InvalidOfflineProof {
+        /// Error details
+        details: String,
+    },
+
     /// The provided asset precision is invalid
     #[error("Invalid precision: {details}")]
     InvalidPrecision {

@@ -102,6 +102,7 @@ interface RgbLibError {
   InvalidMultisigThreshold(u8 required, u8 total);
   InvalidName(string details);
   InvalidOfflineProfile(string details);
+  InvalidOfflineProof(string details);
   InvalidPrecision(string details);
   InvalidProxyAuthKey(string details);
   InvalidProxyAuthSignature();
