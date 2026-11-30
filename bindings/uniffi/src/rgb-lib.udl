@@ -138,6 +138,7 @@ interface RgbLibError {
   MultisigTransferStatusMismatch();
   MultisigUnexpectedData(string details);
   MultisigUserNotCosigner();
+  NameResolution(string details);
   Network(string details);
   NoClaimResolver();
   NoBurnAmount();

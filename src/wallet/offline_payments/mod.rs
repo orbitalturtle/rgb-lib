@@ -11,12 +11,16 @@
 use super::*;
 
 pub(crate) mod envelope;
+#[cfg(feature = "bip353")]
+pub mod names;
 pub(crate) mod package;
 pub mod payer;
 pub mod profile;
 pub mod receiver;
 pub(crate) mod signatures;
 
+#[cfg(feature = "bip353")]
+pub use names::{OfflineProfileResolution, resolve_offline_name};
 pub use payer::OfflinePaymentSent;
 pub use profile::OfflineProfile;
 pub use receiver::OfflinePayment;

@@ -714,6 +714,13 @@ pub enum Error {
     #[error("User is not a cosigner")]
     MultisigUserNotCosigner,
 
+    /// A human-readable name could not be resolved to an offline payment profile
+    #[error("Name resolution error: {details}")]
+    NameResolution {
+        /// Error details
+        details: String,
+    },
+
     /// A network error occurred
     #[error("Network error: {details}")]
     Network {
