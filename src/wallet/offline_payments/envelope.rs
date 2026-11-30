@@ -9,6 +9,10 @@ use super::*;
 /// Envelope version byte.
 const ENVELOPE_VERSION: u8 = 0x00;
 const NONCE_LEN: usize = 24;
+const TAG_LEN: usize = 16;
+const MIN_ENVELOPE_LEN: usize = 1 + NONCE_LEN + TAG_LEN;
+/// Largest envelope, holding the largest package.
+pub(crate) const MAX_ENVELOPE_LEN: usize = MIN_ENVELOPE_LEN + MAX_PACKAGE_SIZE;
 
 /// The 135-byte payment context `C` (§8), bound into every derived key and the AEAD.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +119,27 @@ pub(crate) fn seal(plaintext: &[u8], key: &[u8; 32], ctx: &Context) -> Result<Ve
     Ok(out)
 }
 
+/// Check bounds and version, then authenticate and decrypt. No plaintext escapes on failure.
+pub(crate) fn open(envelope: &[u8], key: &[u8; 32], ctx: &Context) -> Result<Vec<u8>, Error> {
+    if envelope.len() < MIN_ENVELOPE_LEN || envelope.len() > MAX_ENVELOPE_LEN {
+        return Err(invalid_proof(format!("envelope length {}", envelope.len())));
+    }
+    if envelope[0] != ENVELOPE_VERSION {
+        return Err(invalid_proof(format!("envelope version {}", envelope[0])));
+    }
+    let nonce: [u8; NONCE_LEN] = envelope[1..1 + NONCE_LEN].try_into().expect("checked");
+    let cipher = XChaCha20Poly1305::new_from_slice(key).expect("32-byte key");
+    cipher
+        .decrypt(
+            &XNonce::from(nonce),
+            Payload {
+                msg: &envelope[1 + NONCE_LEN..],
+                aad: &ctx.0,
+            },
+        )
+        .map_err(|_| invalid_proof("envelope decryption failed"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,17 +157,27 @@ mod tests {
     }
 
     #[test]
-    fn sealed_once() {
+    fn roundtrip_and_tamper() {
         let (s, ctx) = setup();
         let keys = PaymentKeys::derive(&s, &ctx);
         let env = seal(b"package", &keys.payload_key, &ctx).unwrap();
-        // version, nonce, ciphertext and tag
-        assert_eq!(env.len(), 1 + NONCE_LEN + 7 + 16);
-        assert_eq!(env[0], ENVELOPE_VERSION);
+        assert_eq!(env.len(), MIN_ENVELOPE_LEN + 7);
+        assert_eq!(open(&env, &keys.payload_key, &ctx).unwrap(), b"package");
         // re-encryption yields a different object (fresh nonce)
         assert_ne!(seal(b"package", &keys.payload_key, &ctx).unwrap(), env);
-        let too_big = vec![0; MAX_PACKAGE_SIZE + 1];
-        assert!(seal(&too_big, &keys.payload_key, &ctx).is_err());
+        // flipped ciphertext bit
+        let mut bad = env.clone();
+        *bad.last_mut().unwrap() ^= 1;
+        assert!(open(&bad, &keys.payload_key, &ctx).is_err());
+        // a different context (e.g. another vout) is refused through the AAD
+        let mut other = ctx.clone();
+        other.0[68] ^= 1;
+        assert!(open(&env, &keys.payload_key, &other).is_err());
+        // unknown version, truncated envelope
+        let mut bad = env.clone();
+        bad[0] = 1;
+        assert!(open(&bad, &keys.payload_key, &ctx).is_err());
+        assert!(open(&env[..MIN_ENVELOPE_LEN - 1], &keys.payload_key, &ctx).is_err());
     }
 
     #[test]

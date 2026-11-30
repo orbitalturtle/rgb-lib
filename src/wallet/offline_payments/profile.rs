@@ -42,6 +42,7 @@ pub struct OfflineProfile {
 /// A profile after validation, with its chain and keys parsed.
 #[derive(Clone, Debug)]
 pub(crate) struct ValidProfile {
+    pub(crate) profile: OfflineProfile,
     pub(crate) network: BdkNetwork,
     pub(crate) pubkeys: SilentPaymentPubkeys,
 }
@@ -175,6 +176,7 @@ impl OfflineProfile {
             )));
         }
         Ok(ValidProfile {
+            profile: self.clone(),
             network,
             pubkeys: SilentPaymentPubkeys { scan, spend },
         })

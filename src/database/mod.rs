@@ -563,6 +563,107 @@ impl DbTxn {
         Ok(HashMap::new())
     }
 
+    /// Record a published offline payment profile (serialized), unless already recorded.
+    #[cfg(all(feature = "offline_payments", feature = "_online"))]
+    pub(crate) fn set_offline_profile(&self, profile: String) -> Result<(), Error> {
+        let model = entities::offline_profile::ActiveModel {
+            profile: ActiveValue::Set(profile),
+            ..Default::default()
+        };
+        let res = block_on(
+            OfflineProfile::insert(model)
+                .on_conflict(
+                    sea_query::OnConflict::column(entities::offline_profile::Column::Profile)
+                        .do_nothing()
+                        .to_owned(),
+                )
+                .exec(self.inner()),
+        );
+        match res {
+            Ok(_) | Err(DbErr::RecordNotInserted) => Ok(()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// The published offline payment profiles (serialized), oldest first.
+    #[cfg(all(feature = "offline_payments", feature = "_online"))]
+    pub(crate) fn get_offline_profiles(&self) -> Result<Vec<String>, Error> {
+        Ok(block_on(
+            OfflineProfile::find()
+                .order_by_asc(entities::offline_profile::Column::Idx)
+                .all(self.inner()),
+        )?
+        .into_iter()
+        .map(|p| p.profile)
+        .collect())
+    }
+
+    /// The next height to scan for offline payments, if scanning has started.
+    #[cfg(all(feature = "offline_payments", feature = "_online"))]
+    pub(crate) fn get_offline_next_height(&self) -> Result<Option<u64>, Error> {
+        Ok(block_on(OfflineScan::find().one(self.inner()))?.map(|s| s.next_height as u64))
+    }
+
+    #[cfg(all(feature = "offline_payments", feature = "_online"))]
+    pub(crate) fn set_offline_next_height(&self, next_height: u64) -> Result<(), Error> {
+        match block_on(OfflineScan::find().one(self.inner()))? {
+            Some(scan) => {
+                let mut scan: entities::offline_scan::ActiveModel = scan.into();
+                scan.next_height = ActiveValue::Set(next_height as i64);
+                block_on(OfflineScan::update(scan).exec(self.inner()))?;
+            }
+            None => {
+                let scan = entities::offline_scan::ActiveModel {
+                    next_height: ActiveValue::Set(next_height as i64),
+                    ..Default::default()
+                };
+                block_on(OfflineScan::insert(scan).exec(self.inner()))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Record an offline payment found on chain, unless already recorded.
+    #[cfg(all(feature = "offline_payments", feature = "_online"))]
+    pub(crate) fn set_offline_payment(
+        &self,
+        payment: entities::offline_payment::ActiveModel,
+    ) -> Result<(), Error> {
+        let res = block_on(
+            OfflinePayment::insert(payment)
+                .on_conflict(
+                    sea_query::OnConflict::column(entities::offline_payment::Column::Outpoint)
+                        .do_nothing()
+                        .to_owned(),
+                )
+                .exec(self.inner()),
+        );
+        match res {
+            Ok(_) | Err(DbErr::RecordNotInserted) => Ok(()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    #[cfg(all(feature = "offline_payments", feature = "_online"))]
+    pub(crate) fn update_offline_payment(
+        &self,
+        payment: entities::offline_payment::ActiveModel,
+    ) -> Result<(), Error> {
+        block_on(OfflinePayment::update(payment).exec(self.inner()))?;
+        Ok(())
+    }
+
+    #[cfg(all(feature = "offline_payments", feature = "_online"))]
+    pub(crate) fn get_offline_payments(
+        &self,
+    ) -> Result<Vec<entities::offline_payment::Model>, Error> {
+        Ok(block_on(
+            OfflinePayment::find()
+                .order_by_asc(entities::offline_payment::Column::Idx)
+                .all(self.inner()),
+        )?)
+    }
+
     pub(crate) fn set_invoice(&self, invoice: DbInvoiceActMod) -> Result<i32, Error> {
         let res = block_on(Invoice::insert(invoice).exec(self.inner()))?;
         Ok(res.last_insert_id)

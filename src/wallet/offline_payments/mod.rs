@@ -14,9 +14,12 @@ pub(crate) mod envelope;
 pub(crate) mod package;
 pub mod payer;
 pub mod profile;
+pub mod receiver;
+pub(crate) mod signatures;
 
 pub use payer::OfflinePaymentSent;
 pub use profile::OfflineProfile;
+pub use receiver::OfflinePayment;
 
 /// Application protocol identifier. The specification's `rgb-offline-proxy/0` is bumped because
 /// the proxy exchange, key schedule and RGB format all differ from it.

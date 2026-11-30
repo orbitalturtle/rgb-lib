@@ -1142,3 +1142,74 @@ mod tests {
         ));
     }
 }
+
+#[cfg(all(feature = "offline_payments", feature = "_online"))]
+impl Indexer {
+    fn unsupported() -> Error {
+        Error::Indexer {
+            details: s!("offline payments need a Bitcoin Core or Esplora indexer"),
+        }
+    }
+
+    /// The TXs of the block at `height` in the active chain.
+    pub(crate) fn block_txs(&self, height: u32) -> Result<Vec<BdkTransaction>, Error> {
+        Ok(match self {
+            #[cfg(feature = "bitcoind")]
+            Indexer::Bitcoind(client) => {
+                let hash = client
+                    .get_block_hash(height as u64)
+                    .map_err(IndexerError::from)?;
+                client.get_block(&hash).map_err(IndexerError::from)?.txdata
+            }
+            #[cfg(feature = "electrum")]
+            Indexer::Electrum(_) => return Err(Self::unsupported()),
+            #[cfg(feature = "esplora")]
+            Indexer::Esplora(client) => {
+                let hash = client.get_block_hash(height).map_err(IndexerError::from)?;
+                client
+                    .get_block_by_hash(&hash)
+                    .map_err(IndexerError::from)?
+                    .ok_or_else(|| Error::Indexer {
+                        details: format!("block {hash} not found"),
+                    })?
+                    .txdata
+            }
+        })
+    }
+
+    /// The TX with the given ID, mined or in the mempool.
+    pub(crate) fn get_tx(&self, txid: &Txid) -> Result<BdkTransaction, Error> {
+        let not_found = || Error::Indexer {
+            details: format!("TX {txid} not found"),
+        };
+        Ok(match self {
+            #[cfg(feature = "bitcoind")]
+            Indexer::Bitcoind(client) => client
+                .get_raw_transaction(txid, None)
+                .map_err(|_| not_found())?,
+            #[cfg(feature = "electrum")]
+            Indexer::Electrum(_) => return Err(Self::unsupported()),
+            #[cfg(feature = "esplora")]
+            Indexer::Esplora(client) => client
+                .get_tx(txid)
+                .map_err(IndexerError::from)?
+                .ok_or_else(not_found)?,
+        })
+    }
+
+    /// The previous outputs spent by `tx`.
+    pub(crate) fn prevouts(&self, tx: &BdkTransaction) -> Result<Vec<TxOut>, Error> {
+        tx.input
+            .iter()
+            .map(|i| {
+                self.get_tx(&i.previous_output.txid)?
+                    .output
+                    .get(i.previous_output.vout as usize)
+                    .cloned()
+                    .ok_or_else(|| Error::Indexer {
+                        details: s!("previous output index out of range"),
+                    })
+            })
+            .collect()
+    }
+}
