@@ -236,3 +236,7 @@ overflow-checks = true
 [profile.reldebug]
 inherits = "release"
 debug = 1
+
+[[example]]
+name = "offline_payments"
+required-features = ["bip353", "bitcoind"]
