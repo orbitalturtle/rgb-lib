@@ -220,6 +220,9 @@ camel_case = []
 # experimental, regtest only: RGB transfers to silent payment (BIP352) recipients; needs an indexer
 # feature
 silent_payments = ["dep:bitcoin-silent-payments"]
+# experimental, regtest only: offline payments (silent payments with the proofs stored on RGB
+# proxies); needs an indexer feature
+offline_payments = ["silent_payments"]
 
 [profile.release]
 # make overflow bugs fail loudly instead of producing wrong amounts

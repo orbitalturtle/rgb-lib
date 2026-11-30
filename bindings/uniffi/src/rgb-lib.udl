@@ -101,6 +101,7 @@ interface RgbLibError {
   InvalidMnemonic(string details);
   InvalidMultisigThreshold(u8 required, u8 total);
   InvalidName(string details);
+  InvalidOfflineProfile(string details);
   InvalidPrecision(string details);
   InvalidProxyAuthKey(string details);
   InvalidProxyAuthSignature();

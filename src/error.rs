@@ -479,6 +479,13 @@ pub enum Error {
         details: String,
     },
 
+    /// The provided offline payment profile is invalid
+    #[error("Invalid offline payment profile: {details}")]
+    InvalidOfflineProfile {
+        /// Error details
+        details: String,
+    },
+
     /// The provided asset precision is invalid
     #[error("Invalid precision: {details}")]
     InvalidPrecision {
