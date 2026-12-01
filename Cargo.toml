@@ -39,6 +39,9 @@ bitcoin = { version = "0.32.102", default-features = false, features = [
     "std",
 ] }
 # experimental
+bitcoin-payment-instructions = { version = "0.8", optional = true, default-features = false, features = [
+    "std",
+] }
 bitcoin-silent-payments = { version = "=0.1.0", optional = true, default-features = false, features = [
     "compat_v32",
 ] }
@@ -220,6 +223,11 @@ camel_case = []
 # experimental, regtest only: RGB transfers to silent payment (BIP352) recipients; needs an indexer
 # feature
 silent_payments = ["dep:bitcoin-silent-payments"]
+# experimental, regtest only: offline payments (silent payments with the proofs stored on RGB
+# proxies); needs an indexer feature
+offline_payments = ["silent_payments"]
+# experimental: resolve BIP353 names to offline payment profiles, validating DNSSEC locally
+bip353 = ["offline_payments", "dep:bitcoin-payment-instructions", "tokio/rt", "tokio/time"]
 
 [profile.release]
 # make overflow bugs fail loudly instead of producing wrong amounts
@@ -228,3 +236,7 @@ overflow-checks = true
 [profile.reldebug]
 inherits = "release"
 debug = 1
+
+[[example]]
+name = "offline_payments"
+required-features = ["bip353", "bitcoind"]

@@ -16,6 +16,12 @@ pub mod bdk_wallet_locked_outpoint;
 pub mod coloring;
 pub mod invoice;
 pub mod media;
+#[cfg(all(feature = "offline_payments", feature = "_online"))]
+pub mod offline_payment;
+#[cfg(all(feature = "offline_payments", feature = "_online"))]
+pub mod offline_profile;
+#[cfg(all(feature = "offline_payments", feature = "_online"))]
+pub mod offline_scan;
 pub mod pending_witness_script;
 pub mod reserved_txo;
 pub mod rgb_aluvm_lib;

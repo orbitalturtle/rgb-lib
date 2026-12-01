@@ -1177,3 +1177,87 @@ pub(crate) fn witness_receive(
     )?;
     Ok(serde_json::to_string(&res)?)
 }
+
+pub(crate) fn create_offline_profile(
+    wallet: &COpaqueStruct,
+    online: *const c_char,
+    proxies: *const c_char,
+    recipient_sats: *const c_char,
+) -> Result<String, Error> {
+    let wallet = Wallet::from_opaque(wallet)?;
+    let online = convert_online(online)?;
+    let proxies: Vec<String> = serde_json::from_str(&ptr_to_string(proxies))?;
+    let recipient_sats = ptr_to_num(recipient_sats)?;
+    let res = wallet.create_offline_profile(online, proxies, recipient_sats)?;
+    Ok(serde_json::to_string(&res)?)
+}
+
+pub(crate) fn list_offline_payments(wallet: &COpaqueStruct) -> Result<String, Error> {
+    let wallet = Wallet::from_opaque(wallet)?;
+    let res = wallet.list_offline_payments()?;
+    Ok(serde_json::to_string(&res)?)
+}
+
+pub(crate) fn offline_profile_from_uri(uri: *const c_char) -> Result<String, Error> {
+    let res = OfflineProfile::from_uri(&ptr_to_string(uri))?;
+    Ok(serde_json::to_string(&res)?)
+}
+
+pub(crate) fn offline_profile_to_uri(profile: *const c_char) -> Result<String, Error> {
+    let profile: OfflineProfile = serde_json::from_str(&ptr_to_string(profile))?;
+    Ok(profile.to_uri()?)
+}
+
+pub(crate) fn offline_profile_txt_record(
+    profile: *const c_char,
+    name: *const c_char,
+    ttl: *const c_char,
+) -> Result<String, Error> {
+    let profile: OfflineProfile = serde_json::from_str(&ptr_to_string(profile))?;
+    let ttl = ptr_to_num(ttl)?;
+    Ok(profile.txt_record(&ptr_to_string(name), ttl)?)
+}
+
+pub(crate) fn pay_offline_profile(
+    wallet: &COpaqueStruct,
+    online: *const c_char,
+    profile: *const c_char,
+    asset_id: *const c_char,
+    amount: *const c_char,
+    fee_rate: *const c_char,
+    min_confirmations: *const c_char,
+) -> Result<String, Error> {
+    let wallet = Wallet::from_opaque(wallet)?;
+    let online = convert_online(online)?;
+    let profile: OfflineProfile = serde_json::from_str(&ptr_to_string(profile))?;
+    let res = wallet.pay_offline_profile(
+        online,
+        profile,
+        ptr_to_string(asset_id),
+        ptr_to_num(amount)?,
+        ptr_to_num(fee_rate)?,
+        ptr_to_num(min_confirmations)?,
+    )?;
+    Ok(serde_json::to_string(&res)?)
+}
+
+pub(crate) fn resolve_offline_name(
+    name: *const c_char,
+    dns_resolver: *const c_char,
+) -> Result<String, Error> {
+    let res = rgb_lib::wallet::offline_payments::resolve_offline_name(
+        &ptr_to_string(name),
+        &ptr_to_string(dns_resolver),
+    )?;
+    Ok(serde_json::to_string(&res)?)
+}
+
+pub(crate) fn sync_offline_payments(
+    wallet: &COpaqueStruct,
+    online: *const c_char,
+) -> Result<String, Error> {
+    let wallet = Wallet::from_opaque(wallet)?;
+    let online = convert_online(online)?;
+    let res = wallet.sync_offline_payments(online)?;
+    Ok(serde_json::to_string(&res)?)
+}

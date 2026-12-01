@@ -392,6 +392,35 @@ impl From<Encryption> for rgbinvoice::Encryption {
     }
 }
 
+#[cfg(all(feature = "offline_payments", feature = "_online"))]
+/// The status of an offline payment found on chain.
+#[derive(
+    Debug,
+    Copy,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    EnumIter,
+    DeriveActiveEnum,
+    Deserialize,
+    Serialize,
+)]
+#[sea_orm(rs_type = "u8", db_type = "TinyUnsigned")]
+pub enum OfflinePaymentStatus {
+    /// The proof is not available or not checkable yet, e.g. because the TX is unconfirmed or the
+    /// proxies can't be reached
+    #[sea_orm(num_value = 1)]
+    ProofPending = 1,
+    /// The assets have been received
+    #[sea_orm(num_value = 2)]
+    Received = 2,
+    /// The proof is invalid: the assets can't be received
+    #[sea_orm(num_value = 3)]
+    Invalid = 3,
+}
+
 #[cfg(feature = "wallet")]
 /// The status of a [`crate::wallet::Transfer`].
 #[derive(

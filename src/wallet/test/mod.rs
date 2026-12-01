@@ -755,6 +755,8 @@ mod mint;
 #[cfg(feature = "electrum")]
 mod multisig;
 mod new;
+#[cfg(all(feature = "offline_payments", feature = "_online"))]
+mod offline_payments;
 #[cfg(feature = "electrum")]
 mod refresh;
 #[cfg(feature = "electrum")]

@@ -18,7 +18,7 @@ use rgb_lib::{
     wallet::{
         AssetFilter, BitcoindAuth, IndexerConfig, Online, OnlineOptions, Recipient, RefreshFilter,
         RgbWalletOpsOffline, RgbWalletOpsOnline, SinglesigKeys, SyncOptions, TransferScope,
-        ValidationOptions, Wallet, WalletData,
+        ValidationOptions, Wallet, WalletData, offline_payments::OfflineProfile,
     },
 };
 
@@ -166,6 +166,16 @@ pub extern "C" fn rgblib_check_indexer_url(
     bitcoin_network: *const c_char,
 ) -> CResultString {
     check_indexer_url(indexer_url, bitcoind_auth, bitcoin_network).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rgblib_create_offline_profile(
+    wallet: &COpaqueStruct,
+    online: *const c_char,
+    proxies: *const c_char,
+    recipient_sats: *const c_char,
+) -> CResultString {
+    create_offline_profile(wallet, online, proxies, recipient_sats).into()
 }
 
 #[unsafe(no_mangle)]
@@ -587,6 +597,11 @@ pub extern "C" fn rgblib_list_assets(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rgblib_list_offline_payments(wallet: &COpaqueStruct) -> CResultString {
+    list_offline_payments(wallet).into()
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rgblib_list_transactions(
     wallet: &COpaqueStruct,
     online: *const c_char,
@@ -663,6 +678,47 @@ pub extern "C" fn rgblib_new_wallet(wallet_data: *const c_char, keys: *const c_c
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rgblib_offline_profile_from_uri(uri: *const c_char) -> CResultString {
+    offline_profile_from_uri(uri).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rgblib_offline_profile_to_uri(profile: *const c_char) -> CResultString {
+    offline_profile_to_uri(profile).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rgblib_offline_profile_txt_record(
+    profile: *const c_char,
+    name: *const c_char,
+    ttl: *const c_char,
+) -> CResultString {
+    offline_profile_txt_record(profile, name, ttl).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rgblib_pay_offline_profile(
+    wallet: &COpaqueStruct,
+    online: *const c_char,
+    profile: *const c_char,
+    asset_id: *const c_char,
+    amount: *const c_char,
+    fee_rate: *const c_char,
+    min_confirmations: *const c_char,
+) -> CResultString {
+    pay_offline_profile(
+        wallet,
+        online,
+        profile,
+        asset_id,
+        amount,
+        fee_rate,
+        min_confirmations,
+    )
+    .into()
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rgblib_refresh(
     wallet: &COpaqueStruct,
     online: *const c_char,
@@ -671,6 +727,14 @@ pub extern "C" fn rgblib_refresh(
     skip_sync: bool,
 ) -> CResultString {
     refresh(wallet, online, asset_id, filter, skip_sync).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rgblib_resolve_offline_name(
+    name: *const c_char,
+    dns_resolver: *const c_char,
+) -> CResultString {
+    resolve_offline_name(name, dns_resolver).into()
 }
 
 #[unsafe(no_mangle)]
@@ -802,6 +866,14 @@ pub extern "C" fn rgblib_sync(
     options: *const c_char,
 ) -> CResultString {
     sync(wallet, online, options).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rgblib_sync_offline_payments(
+    wallet: &COpaqueStruct,
+    online: *const c_char,
+) -> CResultString {
+    sync_offline_payments(wallet, online).into()
 }
 
 #[unsafe(no_mangle)]

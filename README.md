@@ -70,6 +70,9 @@ to simplify the initial understanding of how rgb-lib operates.
 These include typical flows for issuing/sending/receiving assets, the state
 transitions of an asset transfer and [multisig][docs-multisig] coordination.
 
+[Offline payments][docs-offline-payments] (experimental, regtest only) explains
+how to pay a wallet while it is offline, with an example to run.
+
 ## Roadmap
 - add an API to extend `BlindData` expiration
 - add support for more databases
@@ -83,6 +86,7 @@ transitions of an asset transfer and [multisig][docs-multisig] coordination.
 [bdk]: https://github.com/bitcoindevkit/bdk
 [bindings]: bindings/
 [docs-multisig]: docs/multisig.md
+[docs-offline-payments]: docs/offline_payments.md
 [bitcoind]: https://github.com/bitcoin/bitcoin
 [electrs]: https://github.com/romanz/electrs
 [esplora]: https://github.com/Blockstream/esplora

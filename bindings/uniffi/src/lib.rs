@@ -29,25 +29,29 @@ use rgb_lib::{
         Invoice as RgbLibInvoice, InvoiceData as RgbLibInvoiceData, LinkBeginResult, LinkDetails,
         Media, Metadata as RgbLibMetadata, MintBeginResult, MintDetails, MultisigKeys,
         MultisigOnlineOptions, MultisigVotingStatus as RgbLibMultisigVotingStatus,
-        MultisigWallet as RgbLibMultisigWallet, Online, OnlineOptions as RgbLibOnlineOptions,
-        Operation as RgbLibOperation, OperationInfo as RgbLibOperationInfo, OperationResult,
-        Outpoint, PendingVanillaTx, ProofOfReserves, PsbtInputInfo, PsbtInspection, PsbtOutputInfo,
-        ReceiveData, ReceivedMint, Recipient as RgbLibRecipient,
-        RecipientInfo as RgbLibRecipientInfo, RecipientType, RefreshFilter, RefreshTransferStatus,
-        RefreshedTransfer, RespondToOperation as RgbLibRespondToOperation,
-        RgbAllocation as RgbLibRgbAllocation, RgbInputInfo as RgbLibRgbInputInfo,
-        RgbInspection as RgbLibRgbInspection, RgbOperationInfo as RgbLibRgbOperationInfo,
-        RgbOutputInfo as RgbLibRgbOutputInfo, RgbTransitionInfo as RgbLibRgbTransitionInfo,
-        RgbWalletOpsOffline, RgbWalletOpsOnline, SendBeginResult, SendDetails, SinglesigKeys,
-        SpvProofFill, SyncKeychain as RgbLibSyncKeychain, SyncOptions as RgbLibSyncOptions,
-        SyncStrategy, Token, TokenLight, Transaction, TransactionType, Transfer as RgbLibTransfer,
-        TransferKind, TransferScope as RgbLibTransferScope, TransferTransportEndpoint,
+        MultisigWallet as RgbLibMultisigWallet, OfflinePaymentStatus, Online,
+        OnlineOptions as RgbLibOnlineOptions, Operation as RgbLibOperation,
+        OperationInfo as RgbLibOperationInfo, OperationResult, Outpoint, PendingVanillaTx,
+        ProofOfReserves, PsbtInputInfo, PsbtInspection, PsbtOutputInfo, ReceiveData, ReceivedMint,
+        Recipient as RgbLibRecipient, RecipientInfo as RgbLibRecipientInfo, RecipientType,
+        RefreshFilter, RefreshTransferStatus, RefreshedTransfer,
+        RespondToOperation as RgbLibRespondToOperation, RgbAllocation as RgbLibRgbAllocation,
+        RgbInputInfo as RgbLibRgbInputInfo, RgbInspection as RgbLibRgbInspection,
+        RgbOperationInfo as RgbLibRgbOperationInfo, RgbOutputInfo as RgbLibRgbOutputInfo,
+        RgbTransitionInfo as RgbLibRgbTransitionInfo, RgbWalletOpsOffline, RgbWalletOpsOnline,
+        SendBeginResult, SendDetails, SinglesigKeys, SpvProofFill,
+        SyncKeychain as RgbLibSyncKeychain, SyncOptions as RgbLibSyncOptions, SyncStrategy, Token,
+        TokenLight, Transaction, TransactionType, Transfer as RgbLibTransfer, TransferKind,
+        TransferScope as RgbLibTransferScope, TransferTransportEndpoint,
         TransitionGlobal as RgbLibTransitionGlobal, TransportEndpoint as RgbLibTransportEndpoint,
         TypeOfAssignment, TypeOfTransition, Unspent as RgbLibUnspent, UserRole, Utxo,
         ValidatedWitness as RgbLibValidatedWitness, ValidationOptions,
         ValidationWarning as RgbLibValidationWarning, Wallet as RgbLibWallet, WalletData,
         WalletDescriptors, WitnessData, WitnessValidationStatus as RgbLibWitnessValidationStatus,
         WitnessWithoutProof,
+        offline_payments::{
+            OfflinePayment, OfflinePaymentSent, OfflineProfile, OfflineProfileResolution,
+        },
     },
 };
 
@@ -1426,6 +1430,29 @@ fn restore_backup(
     rgb_lib::wallet::restore_backup(&backup_path, &password, &data_dir)
 }
 
+fn offline_profile_to_uri(profile: OfflineProfile) -> Result<String, RgbLibError> {
+    profile.to_uri()
+}
+
+fn offline_profile_from_uri(uri: String) -> Result<OfflineProfile, RgbLibError> {
+    OfflineProfile::from_uri(&uri)
+}
+
+fn offline_profile_txt_record(
+    profile: OfflineProfile,
+    name: String,
+    ttl: u32,
+) -> Result<String, RgbLibError> {
+    profile.txt_record(&name, ttl)
+}
+
+fn resolve_offline_name(
+    name: String,
+    dns_resolver: String,
+) -> Result<OfflineProfileResolution, RgbLibError> {
+    rgb_lib::wallet::offline_payments::resolve_offline_name(&name, &dns_resolver)
+}
+
 fn inspect_consignment(
     consignment_path: String,
     bundle_filter: BundleFilter,
@@ -1699,6 +1726,43 @@ impl Wallet {
 
     fn finalize_psbt(&self, signed_psbt: String) -> Result<String, RgbLibError> {
         self._get_wallet().finalize_psbt(signed_psbt, None)
+    }
+
+    fn create_offline_profile(
+        &self,
+        online: Online,
+        proxies: Vec<String>,
+        recipient_sats: u64,
+    ) -> Result<OfflineProfile, RgbLibError> {
+        self._get_wallet()
+            .create_offline_profile(online, proxies, recipient_sats)
+    }
+
+    fn pay_offline_profile(
+        &self,
+        online: Online,
+        profile: OfflineProfile,
+        asset_id: String,
+        amount: u64,
+        fee_rate: u64,
+        min_confirmations: u8,
+    ) -> Result<OfflinePaymentSent, RgbLibError> {
+        self._get_wallet().pay_offline_profile(
+            online,
+            profile,
+            asset_id,
+            amount,
+            fee_rate,
+            min_confirmations,
+        )
+    }
+
+    fn sync_offline_payments(&self, online: Online) -> Result<Vec<OfflinePayment>, RgbLibError> {
+        self._get_wallet().sync_offline_payments(online)
+    }
+
+    fn list_offline_payments(&self) -> Result<Vec<OfflinePayment>, RgbLibError> {
+        self._get_wallet().list_offline_payments()
     }
 
     fn sign_psbt(&self, unsigned_psbt: String) -> Result<String, RgbLibError> {

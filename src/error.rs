@@ -479,6 +479,20 @@ pub enum Error {
         details: String,
     },
 
+    /// The provided offline payment profile is invalid
+    #[error("Invalid offline payment profile: {details}")]
+    InvalidOfflineProfile {
+        /// Error details
+        details: String,
+    },
+
+    /// The proof of an offline payment is invalid
+    #[error("Invalid offline payment proof: {details}")]
+    InvalidOfflineProof {
+        /// Error details
+        details: String,
+    },
+
     /// The provided asset precision is invalid
     #[error("Invalid precision: {details}")]
     InvalidPrecision {
@@ -699,6 +713,13 @@ pub enum Error {
     /// The user is not a cosigner
     #[error("User is not a cosigner")]
     MultisigUserNotCosigner,
+
+    /// A human-readable name could not be resolved to an offline payment profile
+    #[error("Name resolution error: {details}")]
+    NameResolution {
+        /// Error details
+        details: String,
+    },
 
     /// A network error occurred
     #[error("Network error: {details}")]

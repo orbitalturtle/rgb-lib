@@ -9,6 +9,8 @@ pub(crate) mod indexer;
 pub(crate) mod multisig;
 pub(crate) mod objects;
 pub(crate) mod offline;
+#[cfg(all(feature = "offline_payments", feature = "_online"))]
+pub mod offline_payments;
 #[cfg(feature = "_online")]
 pub(crate) mod online;
 pub mod rust_only;
@@ -20,6 +22,8 @@ pub mod utils;
 #[cfg(test)]
 pub(crate) mod test;
 
+#[cfg(all(feature = "offline_payments", feature = "_online"))]
+pub use crate::database::enums::OfflinePaymentStatus;
 pub use crate::database::enums::{TypeOfAssignment, TypeOfTransition};
 #[cfg(feature = "_validation")]
 pub use crate::no_wallet::{
