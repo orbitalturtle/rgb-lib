@@ -852,3 +852,57 @@ fn reusable_blind_invoice_utxo_replaced() {
     rcv_party.wait_for_refresh(None);
     party.wait_for_transfer_status_sender(Some(&asset.asset_id), &txid_2, TransferStatus::Failed);
 }
+
+/// A payer donates twice to a reusable blind invoice while its recipient is offline, the 2nd
+/// donation spending the change of the 1st, so that its consignment carries the 1st payment, to
+/// the same seal, in its history. The recipient discovers both transfers in the same refresh and
+/// must receive both.
+#[cfg(feature = "electrum")]
+#[test]
+#[parallel]
+fn reusable_blind_invoice_repeat_payer_offline_recipient() {
+    initialize();
+
+    let amount: u64 = 66;
+
+    let mut party = get_funded_party!();
+    let mut rcv_party = get_funded_party!();
+
+    // a single allocation, so the 2nd transfer spends the change of the 1st
+    let asset = party.issue_asset_nia(None);
+
+    let receive_data = reusable_receive(&mut rcv_party, false, Some(2), None).unwrap();
+    let recipient_map = reuse_recipient_map(&asset.asset_id, &receive_data, amount, false);
+    // the recipient is offline: the payments are donations, broadcast without its ACK
+    for _ in 0..2 {
+        party
+            .wallet
+            .send(
+                party.online,
+                recipient_map.clone(),
+                true,
+                FEE_RATE,
+                MIN_CONFIRMATIONS,
+                default_send_expiration(),
+                Some(PROXY_ENDPOINT.clone()),
+            )
+            .unwrap();
+        mine(false);
+        party.wait_for_refresh(Some(&asset.asset_id));
+    }
+    assert_eq!(
+        party.get_asset_balance(&asset.asset_id).settled,
+        AMOUNT - amount * 2
+    );
+
+    // the recipient comes online and discovers both transfers at once
+    rcv_party.wait_for_refresh(None);
+    mine(false);
+    rcv_party.wait_for_refresh(None);
+    assert_eq!(
+        incoming_transfers(&rcv_party, Some(&asset.asset_id), TransferStatus::Settled).len(),
+        2
+    );
+    let balance = rcv_party.get_asset_balance(&asset.asset_id);
+    assert_eq!(balance.settled, amount * 2);
+}
