@@ -1213,6 +1213,11 @@ impl Wallet {
     /// This calls [`send_begin`](Wallet::send_begin), signs the resulting PSBT and finally calls
     /// [`send_end`](Wallet::send_end).
     ///
+    /// A `fee_rate` of 0 builds a version 3 TX with no fee and a last pay-to-anchor output, so that a
+    /// child TX that spends that output pays the fee. It needs recipients with transport endpoints, no
+    /// donation and confirmed UTXOs. The wallet never broadcasts this TX: it applies it once found
+    /// on-chain.
+    ///
     /// A wallet with private keys is required.
     pub fn send(
         &mut self,
@@ -1274,6 +1279,12 @@ impl Wallet {
     /// out-of-band ACKs: an [`Error::InvalidTransportEndpoints`] is returned if it does. This is a
     /// temporary limitation, which a future release is expected to lift.
     ///
+    /// <div class="warning">Warning: donation transfers are less safe than standard transfers
+    /// because the Bitcoin transaction is broadcast without confirmation that the recipients have
+    /// successfully received and validated the consignment. This may result in irreversible asset
+    /// loss. Standard transfers (<tt>donation</tt> set to false) are recommended for
+    /// general-purpose payments.</div>
+    ///
     /// The `min_confirmations` number determines the minimum number of confirmations needed for
     /// the transaction anchoring the transfer for it to be considered final and move (while
     /// refreshing) to the [`TransferStatus::Settled`] status.
@@ -1305,6 +1316,11 @@ impl Wallet {
     /// to be fed to the [`send_end`](Wallet::send_end) function to complete the send operation.
     ///
     /// This doesn't require the wallet to have private keys.
+    ///
+    /// A `fee_rate` of 0 builds a version 3 TX with no fee and a last pay-to-anchor output, so that a
+    /// child TX that spends that output pays the fee. It needs recipients with transport endpoints, no
+    /// donation and confirmed UTXOs. The wallet never broadcasts this TX: it applies it once found
+    /// on-chain.
     ///
     /// Returns a PSBT ready to be signed and operation details.
     pub fn send_begin(

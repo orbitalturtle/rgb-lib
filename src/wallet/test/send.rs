@@ -4274,7 +4274,7 @@ fn fail() {
     let result = party.wallet.send_begin(
         party.online,
         recipient_map.clone(),
-        false,
+        true,
         0,
         MIN_CONFIRMATIONS,
         default_send_expiration(),
@@ -12863,6 +12863,236 @@ fn hostile_sender_proxy_expiration() {
     // operation expiration and gives no broadcast deadline
     let batch_transfer = rcv_party.db_batch_transfer(receive_data.batch_transfer_idx);
     assert_eq!(batch_transfer.broadcast_deadline, None);
+}
+
+/// A sender proxy releasing something other than the signed TX the recipient accepted (a malformed
+/// payload, another TX, or the expected TX with its witnesses stripped, encrypted with a key of
+/// the proxy) doesn't get it saved or broadcast: the recipient, having ACKed, keeps waiting for
+/// the expected TX, which it gets by polling the proxy once that releases it.
+#[cfg(feature = "electrum")]
+#[test]
+#[parallel]
+fn hostile_sender_proxy_released_tx() {
+    initialize();
+
+    let amount: u64 = 66;
+
+    let mut party = get_funded_party!();
+    let mut rcv_party = get_funded_party!();
+
+    let asset = party.issue_asset_nia(None);
+
+    let receive_data = rcv_party.blind_receive();
+
+    // the sender proxy starts by releasing a valid TX, encrypted with the sender's operation key
+    // and matching the hash it comes with, but not the one the consignment is anchored to
+    let release = Arc::new(std::sync::Mutex::new(HostileRelease::OtherTx));
+    let sender_seed = Arc::new(std::sync::OnceLock::new());
+    let (_server, _mock, sender_endpoint) = released_tx_proxy(
+        release.clone(),
+        &receive_data.public_key,
+        sender_seed.clone(),
+    );
+
+    let recipient_map = HashMap::from([(
+        asset.asset_id.clone(),
+        vec![Recipient {
+            assignment: Assignment::Fungible(amount),
+            recipient_id: receive_data.recipient_id.clone(),
+            public_key: Some(receive_data.public_key.clone()),
+            expiration_timestamp: Some(receive_data.expiration_timestamp),
+            encryption: Encryption::Optional,
+            witness_data: None,
+            transport_endpoints: TRANSPORT_ENDPOINTS.clone(),
+        }],
+    )]);
+    let txid = party
+        .wallet
+        .send(
+            party.online,
+            recipient_map,
+            false,
+            FEE_RATE,
+            MIN_CONFIRMATIONS,
+            default_send_expiration(),
+            Some(sender_endpoint),
+        )
+        .unwrap()
+        .txid;
+    assert!(!txid.is_empty());
+    let (_, _, sender_batch_transfer) = party.get_test_transfer_sender(&txid);
+    let operation_seed = sender_batch_transfer.operation_secret_key.unwrap();
+    sender_seed.set(operation_seed.try_into().unwrap()).unwrap();
+
+    // the recipient ACKs and ignores the released TX: nothing is saved or broadcast and the
+    // receive waits for the broadcast of the expected TX
+    MOCK_BROADCAST_FAILURES.replace(1);
+    let refresh_res = rcv_party.refresh_result(None, &[]).unwrap();
+    assert_eq!(MOCK_BROADCAST_FAILURES.take(), 1);
+    let refreshed = &refresh_res[&receive_data.batch_transfer_idx];
+    assert!(refreshed.failure.is_none(), "{:?}", refreshed.failure);
+    assert_eq!(
+        refreshed.updated_status,
+        Some(TransferStatus::WaitingBroadcast)
+    );
+    let batch_transfer = rcv_party.db_batch_transfer(receive_data.batch_transfer_idx);
+    assert_eq!(batch_transfer.txid, Some(txid.clone()));
+    let consignment_path = rcv_party.wallet.get_receive_consignment_path(
+        &rcv_party.get_test_transfer_recipient(&receive_data.recipient_id),
+    );
+    assert!(consignment_path.exists());
+    let signed_tx_path = consignment_path.with_file_name("rcv_signed.tx");
+    assert!(!signed_tx_path.exists());
+
+    // whatever the proxy releases in its place on later refreshes is ignored as well
+    for hostile_release in [
+        HostileRelease::InvalidBase64,
+        HostileRelease::InvalidCiphertext,
+        HostileRelease::InvalidHash,
+        HostileRelease::InvalidTx,
+        HostileRelease::OtherTx,
+        HostileRelease::StrippedWitnesses,
+    ] {
+        *release.lock().unwrap() = hostile_release;
+        MOCK_BROADCAST_FAILURES.replace(1);
+        let refresh_res = rcv_party.refresh_result(None, &[]).unwrap();
+        assert_eq!(MOCK_BROADCAST_FAILURES.take(), 1, "{hostile_release:?}");
+        let refreshed = &refresh_res[&receive_data.batch_transfer_idx];
+        assert!(
+            refreshed.failure.is_none(),
+            "{hostile_release:?}: {:?}",
+            refreshed.failure
+        );
+        assert!(refreshed.updated_status.is_none(), "{hostile_release:?}");
+        assert!(!signed_tx_path.exists(), "{hostile_release:?}");
+    }
+
+    // once the proxy releases the expected TX the recipient gets it by polling, saves it and
+    // broadcasts it
+    *release.lock().unwrap() = HostileRelease::Untouched;
+    let refresh_res = rcv_party.refresh_result(None, &[]).unwrap();
+    let refreshed = &refresh_res[&receive_data.batch_transfer_idx];
+    assert!(refreshed.failure.is_none(), "{:?}", refreshed.failure);
+    assert_eq!(
+        refreshed.updated_status,
+        Some(TransferStatus::WaitingConfirmations)
+    );
+    let saved_tx: bitcoin::Transaction =
+        bitcoin::consensus::deserialize(&fs::read(&signed_tx_path).unwrap()).unwrap();
+    assert_eq!(saved_tx.compute_txid().to_string(), txid);
+
+    // the sender has not refreshed since the send, so the TX that gets mined is the one the
+    // recipient broadcast
+    assert!(party.check_test_transfer_status_sender(&txid, TransferStatus::WaitingCounterparty));
+    mine(false);
+    rcv_party.wait_for_refresh(None);
+    assert!(
+        rcv_party.check_test_transfer_status_recipient(
+            &receive_data.recipient_id,
+            TransferStatus::Settled
+        )
+    );
+    // the sender sees the ACK and its TX on-chain, then settles
+    party.wait_for_refresh(Some(&asset.asset_id));
+    assert!(party.check_test_transfer_status_sender(&txid, TransferStatus::WaitingConfirmations));
+    party.wait_for_refresh(Some(&asset.asset_id));
+    assert!(party.check_test_transfer_status_sender(&txid, TransferStatus::Settled));
+}
+
+/// The recipient of a donation whose sender proxy releases something other than its signed TX
+/// falls back to the one the consignment carries, broadcasting it instead of waiting for the
+/// sender to. Mining is stopped until the receive has been checked in status WaitingConfirmations.
+#[cfg(feature = "electrum")]
+#[test]
+#[parallel]
+fn hostile_sender_proxy_released_tx_donation() {
+    initialize();
+
+    let amount: u64 = 66;
+
+    let mut party = get_funded_party!();
+    let mut rcv_party = get_funded_party!();
+
+    let asset = party.issue_asset_nia(None);
+
+    let receive_data = rcv_party.blind_receive();
+
+    // a donation is not registered on the sender proxy, which releases a TX for it nonetheless
+    let release = Arc::new(std::sync::Mutex::new(HostileRelease::OtherTx));
+    let sender_seed = Arc::new(std::sync::OnceLock::new());
+    let (_server, _mock, sender_endpoint) = released_tx_proxy(
+        release.clone(),
+        &receive_data.public_key,
+        sender_seed.clone(),
+    );
+
+    let recipient_map = HashMap::from([(
+        asset.asset_id.clone(),
+        vec![Recipient {
+            assignment: Assignment::Fungible(amount),
+            recipient_id: receive_data.recipient_id.clone(),
+            public_key: Some(receive_data.public_key.clone()),
+            expiration_timestamp: Some(receive_data.expiration_timestamp),
+            encryption: Encryption::Optional,
+            witness_data: None,
+            transport_endpoints: TRANSPORT_ENDPOINTS.clone(),
+        }],
+    )]);
+    let guard = stop_mining();
+    let txid = party
+        .wallet
+        .send(
+            party.online,
+            recipient_map,
+            true,
+            FEE_RATE,
+            MIN_CONFIRMATIONS,
+            default_send_expiration(),
+            Some(sender_endpoint),
+        )
+        .unwrap()
+        .txid;
+    assert!(!txid.is_empty());
+    let (_, _, sender_batch_transfer) = party.get_test_transfer_sender(&txid);
+    let operation_seed = sender_batch_transfer.operation_secret_key.unwrap();
+    sender_seed.set(operation_seed.try_into().unwrap()).unwrap();
+
+    // the recipient ACKs, ignores the released TX and broadcasts the one in the consignment
+    // instead, which fails the refresh if it cannot be broadcast
+    MOCK_BROADCAST_FAILURES.replace(1);
+    let refresh_res = rcv_party.refresh_result(None, &[]).unwrap();
+    assert_eq!(MOCK_BROADCAST_FAILURES.take(), 0);
+    let refreshed = &refresh_res[&receive_data.batch_transfer_idx];
+    assert_matches!(refreshed.failure, Some(Error::FailedBroadcast { .. }));
+    assert!(refreshed.updated_status.is_none());
+
+    // the next refresh broadcasts it, with nothing saved from the proxy
+    let refresh_res = rcv_party.refresh_result(None, &[]).unwrap();
+    let refreshed = &refresh_res[&receive_data.batch_transfer_idx];
+    assert!(refreshed.failure.is_none(), "{:?}", refreshed.failure);
+    assert_eq!(
+        refreshed.updated_status,
+        Some(TransferStatus::WaitingConfirmations)
+    );
+    let signed_tx_path = rcv_party
+        .wallet
+        .get_receive_consignment_path(
+            &rcv_party.get_test_transfer_recipient(&receive_data.recipient_id),
+        )
+        .with_file_name("rcv_signed.tx");
+    assert!(!signed_tx_path.exists());
+
+    drop(guard);
+    mine(false);
+    rcv_party.wait_for_refresh(None);
+    party.wait_for_refresh(Some(&asset.asset_id));
+    assert!(
+        rcv_party.check_test_transfer_status_recipient(
+            &receive_data.recipient_id,
+            TransferStatus::Settled
+        )
+    );
+    assert!(party.check_test_transfer_status_sender(&txid, TransferStatus::Settled));
 }
 
 /// A recipient that ACKed a transfer whose sender proxy returned a hostile operation expiration
