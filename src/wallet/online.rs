@@ -7347,6 +7347,18 @@ pub trait WalletOnline: WalletOffline {
         Ok(input_unspents)
     }
 
+    /// The unconfirmed TXs whose outputs a send can't spend: version 3 ones, or any for a zero-fee
+    /// TX.
+    fn unspendable_pending_txids(&self, zero_fee: bool) -> HashSet<String> {
+        self.bdk_wallet()
+            .transactions()
+            .filter(|t| {
+                !t.chain_position.is_confirmed() && (zero_fee || t.tx_node.tx.version.0 == 3)
+            })
+            .map(|t| t.tx_node.txid.to_string())
+            .collect()
+    }
+
     #[allow(clippy::type_complexity)]
     fn get_transfer_begin_data<'txn>(
         &mut self,
@@ -7367,6 +7379,17 @@ pub trait WalletOnline: WalletOffline {
         // fee rate 0 makes a zero-fee TX: a child TX pays the fee
         let zero_fee = zero_fee_allowed && fee_rate == 0 && fee_check.is_err();
         let fee_rate_checked = if zero_fee { FeeRate::ZERO } else { fee_check? };
+
+        // a refresh settles a transfer without telling BDK, so check that these are still pending
+        if !self.unspendable_pending_txids(zero_fee).is_empty() {
+            self.sync_impl(
+                txn,
+                SyncOptions {
+                    keychain: SyncKeychain::Colored,
+                    strategy: SyncStrategy::FastSync,
+                },
+            )?;
+        }
 
         let db_data = txn.get_db_data(false)?;
 
@@ -7390,15 +7413,7 @@ pub trait WalletOnline: WalletOffline {
         let mut input_unspents = mock_input_unspents(self, &unspents);
         #[cfg(not(test))]
         let mut input_unspents = self.get_input_unspents(&unspents)?;
-        // no send spends an unconfirmed version 3 output, a zero-fee TX spends only confirmed ones
-        let skip: HashSet<String> = self
-            .bdk_wallet()
-            .transactions()
-            .filter(|t| {
-                !t.chain_position.is_confirmed() && (zero_fee || t.tx_node.tx.version.0 == 3)
-            })
-            .map(|t| t.tx_node.txid.to_string())
-            .collect();
+        let skip = self.unspendable_pending_txids(zero_fee);
         input_unspents.retain(|u| !skip.contains(&u.utxo.txid));
         if zero_fee && input_unspents.is_empty() {
             return Err(Error::InvalidFeeRate {

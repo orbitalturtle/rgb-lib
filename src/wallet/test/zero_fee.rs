@@ -759,7 +759,11 @@ fn free_utxo_skips_unconfirmed_v3() {
     );
     drop(guard);
     mine(false);
-    ready(&mut sender);
+    assert!(wait_for_function(
+        || get_tx_height(&res.txid).is_some_and(|c| c > 0),
+        60,
+        500
+    ));
     let psbt = Psbt::from_str(&dry_run(&mut sender).unwrap().psbt).unwrap();
     assert_eq!(psbt.unsigned_tx.version.0, 2);
     assert!(
@@ -793,6 +797,35 @@ fn zero_fee_package_confirms() {
         500
     ));
     assert_eq!(get_tx_height(&r.txid), get_tx_height(&child_txid));
+    wait_all(
+        &mut r.sender,
+        &r.txid,
+        &mut [&mut r.rcv, &mut r.payer],
+        &[&r.rcv_id, &r.payer_id],
+        TransferStatus::Settled,
+        120,
+    );
+    // the change is confirmed, so the next zero-fee send can spend it with no sync by the caller
+    let rcv_data = r.rcv.blind_receive();
+    let recipient_map =
+        blind_recipient_map(&r.asset_id, &rcv_data, Assignment::Fungible(AMOUNT_SMALL));
+    let begin = r.sender.wallet.send_begin(
+        r.sender.online,
+        recipient_map,
+        false,
+        0,
+        MIN_CONFIRMATIONS,
+        default_send_expiration(),
+        Some(PROXY_ENDPOINT.clone()),
+        true,
+    );
+    let psbt = Psbt::from_str(&begin.unwrap().psbt).unwrap();
+    assert!(
+        psbt.unsigned_tx
+            .input
+            .iter()
+            .any(|i| i.previous_output.txid.to_string() == r.txid)
+    );
     assert_settled(&mut r);
 }
 
