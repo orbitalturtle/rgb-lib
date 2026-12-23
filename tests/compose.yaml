@@ -89,6 +89,14 @@ services:
       PROXY_AUTH_PUBKEYS: 0738ae88b5bfc7f915b809937573aa51d3bf00cce2edb5795b99f682d4065f07
     ports:
       - 3003:3000
+  proxy-short-grace:
+    image: ghcr.io/rgb-tools/rgb-proxy-server:0.4.0
+    profiles: ['tests']
+    environment:
+      MAX_POW_DIFFICULTY: 0
+      RETENTION_GRACE_SECS: 10
+    ports:
+      - 3004:3000
   proxy-mod-proto:
     image: ghcr.io/rgb-tools/rgb-proxy-server:0.3.0
     profiles: ['tests']
@@ -130,7 +138,7 @@ services:
     depends_on:
       - bitcoind_signet_custom
   rgb-multisig-hub:
-    image: ghcr.io/rgb-tools/rgb-multisig-hub:0.1.2
+    image: ghcr.io/rgb-tools/rgb-multisig-hub:0.1.3
     ports:
       - 8141:3001
     volumes:

@@ -74,7 +74,7 @@ impl Node {
     }
 
     // the docker compose arguments calling bitcoin-cli on the node
-    fn bitcoin_cli(self) -> Vec<String> {
+    pub(crate) fn bitcoin_cli(self) -> Vec<String> {
         let compose_file = ["tests", "compose.yaml"].join(MAIN_SEPARATOR_STR);
         let service_cli: &[&str] = match self {
             Self::Bitcoind => &["-u", "blits", "bitcoind", "bitcoin-cli", "-regtest"],
